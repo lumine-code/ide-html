@@ -1,3 +1,4 @@
+const { BufferedNodeProcess } = require("lumine");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -106,11 +107,18 @@ describe("HTML document symbol ownership through the public hub", () => {
   }
 
   it("uses native HTML language-server symbols in automatic selection", async () => {
-    const { editor } = await open(
+    const { editor, session } = await open(
       "native.html",
       "text.html.basic",
       '<section id="native"><h1>Title</h1></section>\n',
     );
+    expect(session.launch.cwd).toBe(root);
+    expect(session.launch.transport).toBe("stdio");
+    expect(session.launch.args).toEqual([
+      ...BufferedNodeProcess.getNodeExecArguments(),
+      require.resolve("vscode-langservers-extracted/bin/vscode-html-language-server"),
+      "--stdio",
+    ]);
     const sources = await registry.listDocumentSources(editor);
     expect(sources.find(({ id }) => id === "ide:ide-html").state).toBe("ready");
     const symbols = await until(() => registry.getFileSymbols(editor), "native HTML symbols");

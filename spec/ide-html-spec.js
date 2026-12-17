@@ -11,10 +11,11 @@ const resolveServerWithContext = (context, configuredPath) => {
 const resolveServer = (configuredPath, managedServer = null) =>
   resolveServerWithContext(serverContext({ rootPath: __dirname, managedServer }), configuredPath);
 
-const registerAdapter = () => {
+const registerAdapter = (serviceOptions = {}) => {
   let adapter;
   const main = lumine.packages.getActivePackage("ide-html").mainModule;
   const disposable = main.consumeIde({
+    ...serviceOptions,
     registerAdapter(registered) {
       adapter = registered;
       return { dispose() {} };
@@ -99,11 +100,22 @@ describe("ide-html adapter", () => {
     expect(adapter.settingsKeyPaths).toEqual(["ide-html"]);
     expect(adapter.featuresKeyPath).toBe("ide-html.features");
     expect(adapter.stdioServer.configuredPathKey).toBe("ide-html.serverPath");
+    expect(adapter.managedServer).toBeUndefined();
     expect(adapter.stdioServer.allowShellWrapper).toBe(true);
     expect(adapter.restartKeyPaths).toEqual(["ide-html.customData"]);
     const launch = await resolveAdapterServer(adapter, serverContext({ rootPath: __dirname }));
     expect(launch.cwd).toBe(__dirname);
     expect(launch.transport).toBe("stdio");
+    expect(launch.args).toEqual([adapter.stdioServer.bundledModule(), "--stdio"]);
+  });
+
+  it("offers the managed server when IDE applies npm overrides", () => {
+    const managed = registerAdapter({ supportsManagedNpmOverrides: true });
+    try {
+      expect(managed.adapter.managedServer).toEqual(managedServer);
+    } finally {
+      managed.disposable.dispose();
+    }
   });
 
   it("enables embedded languages, custom data, and the formatter during initialization", () => {

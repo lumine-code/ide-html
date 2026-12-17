@@ -51,6 +51,11 @@
   "dependencies": {
     "vscode-langservers-extracted": "4.10.0"
   },
+  "overrides": {
+    "vscode-markdown-languageservice@^0.5.0-alpha.6": {
+      "node-html-parser": "9.0.22"
+    }
+  },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "eslint": "^10.17.0",

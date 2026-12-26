@@ -5,15 +5,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
-const until = async (check, label) => {
-  const deadline = Date.now() + 15000;
-  while (Date.now() < deadline) {
-    const result = await check();
-    if (result) return result;
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-  throw new Error(`${label} timed out`);
-};
+const until = (check, label) => globalThis.conditionPromise(check, label, 15000, 25);
 
 describe("HTML document symbol ownership through the public hub", () => {
   let service, documentProvider, registry, root, editors, previousPaths;
@@ -107,9 +99,7 @@ describe("HTML document symbol ownership through the public hub", () => {
         );
         assert.equal(registry.getDocumentSourceState(editor).source.id, "symbol-tree-sitter");
         assert.equal(
-          request.mock.calls
-            .map((call) => call.arguments)
-            .some(([method]) => method === "textDocument/documentSymbol"),
+          globalThis.callArgs(request).some(([method]) => method === "textDocument/documentSymbol"),
           false,
         );
       },

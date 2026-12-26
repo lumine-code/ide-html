@@ -1,15 +1,21 @@
-const { resolveAdapterServer, serverContext } = require("./helpers/server-context");
+const { describe, afterEach, it, beforeEach, mock } = require("node:test");
+const assert = require("node:assert/strict");
+const specDirectory = require("node:path").resolve(__dirname, "../../spec");
+const { resolveAdapterServer, serverContext } = require("../../spec/helpers/server-context");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { pathToFileURL } = require("url");
-const { managedServer, stdioServer } = require("../lib/server");
+const { managedServer, stdioServer } = require("../../lib/server");
 const resolveServerWithContext = (context, configuredPath) => {
   lumine.config.set(stdioServer.configuredPathKey, configuredPath);
   return resolveAdapterServer({ stdioServer }, context);
 };
 const resolveServer = (configuredPath, managedServer = null) =>
-  resolveServerWithContext(serverContext({ rootPath: __dirname, managedServer }), configuredPath);
+  resolveServerWithContext(
+    serverContext({ rootPath: specDirectory, managedServer }),
+    configuredPath,
+  );
 
 const registerAdapter = (serviceOptions = {}) => {
   let adapter;
@@ -31,37 +37,37 @@ describe("ide-html server resolution", () => {
 
   it("prefers the configured path", async () => {
     const launch = await resolveServer(process.execPath);
-    expect(launch.command).toBe(process.execPath);
-    expect(launch.args).toEqual(["--stdio"]);
-    expect(launch.cwd).toBe(__dirname);
+    assert.equal(launch.command, process.execPath);
+    assert.deepEqual(launch.args, ["--stdio"]);
+    assert.equal(launch.cwd, specDirectory);
   });
 
   it("falls back to the bundled server module", async () => {
     const launch = await resolveServer("");
-    expect(launch.command).toBe(process.execPath);
+    assert.equal(launch.command, process.execPath);
     const bundled = require.resolve("vscode-langservers-extracted/bin/vscode-html-language-server");
-    expect(launch.args).toEqual([bundled, "--stdio"]);
-    expect(launch.env.ELECTRON_RUN_AS_NODE).toBe("1");
+    assert.deepEqual(launch.args, [bundled, "--stdio"]);
+    assert.equal(launch.env.ELECTRON_RUN_AS_NODE, "1");
   });
 
   it("prefers a managed install over the bundled server", async () => {
     const managed = {
-      modulePath: require.resolve("./helpers/server-context"),
+      modulePath: require.resolve("../../spec/helpers/server-context"),
       version: "9.9.9",
     };
     const launch = await resolveServer("", managed);
-    expect(launch.args).toEqual([managed.modulePath, "--stdio"]);
+    assert.deepEqual(launch.args, [managed.modulePath, "--stdio"]);
     // Reported in the session details, so which copy is running is visible.
-    expect(launch.version).toBe("9.9.9");
-    expect((await resolveServer(process.execPath, managed)).command).toBe(process.execPath);
+    assert.equal(launch.version, "9.9.9");
+    assert.equal((await resolveServer(process.execPath, managed)).command, process.execPath);
   });
 
   it("declares the bundled floor so uninstall falls back", () => {
     // The dependency is always present, so removing the managed copy returns to
     // a working server rather than to none.
-    expect(managedServer.source).toBe("npm");
-    expect(managedServer.bundled).toBe(true);
-    expect(managedServer.module).toContain("node_modules/");
+    assert.equal(managedServer.source, "npm");
+    assert.equal(managedServer.bundled, true);
+    assert.ok(managedServer.module.includes("node_modules/"));
   });
 });
 
@@ -80,8 +86,8 @@ describe("ide-html adapter", () => {
   });
 
   it("registers every bundled HTML grammar with the language-server service", async () => {
-    expect(adapter.id).toBe("ide-html");
-    expect(adapter.grammarScopes).toEqual([
+    assert.equal(adapter.id, "ide-html");
+    assert.deepEqual(adapter.grammarScopes, [
       "text.html.basic",
       "text.html.ejs",
       "text.html.erb",
@@ -90,29 +96,29 @@ describe("ide-html adapter", () => {
       "text.html.php.blade",
       "source.gfm",
     ]);
-    expect(adapter.documentSymbolScopes).toEqual([
+    assert.deepEqual(adapter.documentSymbolScopes, [
       "text.html.basic",
       "text.html.ejs",
       "text.html.erb",
       "text.html.mustache",
     ]);
-    expect(adapter.languageIdForScope("text.html.erb")).toBe("html");
-    expect(adapter.settingsKeyPaths).toEqual(["ide-html"]);
-    expect(adapter.featuresKeyPath).toBe("ide-html.features");
-    expect(adapter.stdioServer.configuredPathKey).toBe("ide-html.serverPath");
-    expect(adapter.managedServer).toBeUndefined();
-    expect(adapter.stdioServer.allowShellWrapper).toBe(true);
-    expect(adapter.restartKeyPaths).toEqual(["ide-html.customData"]);
-    const launch = await resolveAdapterServer(adapter, serverContext({ rootPath: __dirname }));
-    expect(launch.cwd).toBe(__dirname);
-    expect(launch.transport).toBe("stdio");
-    expect(launch.args).toEqual([adapter.stdioServer.bundledModule(), "--stdio"]);
+    assert.equal(adapter.languageIdForScope("text.html.erb"), "html");
+    assert.deepEqual(adapter.settingsKeyPaths, ["ide-html"]);
+    assert.equal(adapter.featuresKeyPath, "ide-html.features");
+    assert.equal(adapter.stdioServer.configuredPathKey, "ide-html.serverPath");
+    assert.equal(adapter.managedServer, undefined);
+    assert.equal(adapter.stdioServer.allowShellWrapper, true);
+    assert.deepEqual(adapter.restartKeyPaths, ["ide-html.customData"]);
+    const launch = await resolveAdapterServer(adapter, serverContext({ rootPath: specDirectory }));
+    assert.equal(launch.cwd, specDirectory);
+    assert.equal(launch.transport, "stdio");
+    assert.deepEqual(launch.args, [adapter.stdioServer.bundledModule(), "--stdio"]);
   });
 
   it("offers the managed server when IDE applies npm overrides", () => {
     const managed = registerAdapter({ supportsManagedNpmOverrides: true });
     try {
-      expect(managed.adapter.managedServer).toEqual(managedServer);
+      assert.deepEqual(managed.adapter.managedServer, managedServer);
     } finally {
       managed.disposable.dispose();
     }
@@ -120,17 +126,17 @@ describe("ide-html adapter", () => {
 
   it("enables embedded languages, custom data, and the formatter during initialization", () => {
     lumine.config.set("ide-html.customData", ["config/html-data.json"]);
-    expect(adapter.getInitializationOptions({ rootPath: __dirname })).toEqual({
+    assert.deepEqual(adapter.getInitializationOptions({ rootPath: specDirectory }), {
       provideFormatter: true,
       embeddedLanguages: { css: true, javascript: true },
       dataPaths: [
-        pathToFileURL(path.join(__dirname, "../lib/html-data.json")).href,
-        pathToFileURL(path.join(__dirname, "config", "html-data.json")).href,
+        pathToFileURL(path.join(specDirectory, "../lib/html-data.json")).href,
+        pathToFileURL(path.join(specDirectory, "config", "html-data.json")).href,
       ],
     });
     lumine.config.set("ide-html.features.format", false);
-    expect(adapter.getInitializationOptions().provideFormatter).toBe(true);
-    expect(adapter.getSettings().html.format.enable).toBe(true);
+    assert.equal(adapter.getInitializationOptions().provideFormatter, true);
+    assert.equal(adapter.getSettings().html.format.enable, true);
   });
 
   it("transcribes completion, hover and formatter settings", () => {
@@ -145,21 +151,21 @@ describe("ide-html adapter", () => {
     lumine.config.set("ide-html.html.format.indentInnerHtml", true);
 
     const html = adapter.getWorkspaceConfiguration("html");
-    expect(html.completion.attributeDefaultValue).toBe("singlequotes");
-    expect(html.hover.references).toBe(false);
-    expect(html.format.wrapAttributes).toBe("force-aligned");
-    expect(html.format.wrapAttributesIndentSize).toBe(6);
-    expect(html.format.maxPreserveNewLines).toBe(2);
-    expect(html.format.endWithNewline).toBe(true);
-    expect(html.format.indentScripts).toBe("separate");
-    expect(html.format.templating).toEqual(["erb", "handlebars"]);
-    expect(html.format.indentInnerHtml).toBe(true);
-    expect(adapter.getWorkspaceConfiguration("css")).toEqual({});
-    expect(adapter.getWorkspaceConfiguration("javascript")).toEqual({});
-    expect(adapter.getWorkspaceConfiguration("js/ts")).toEqual({
+    assert.equal(html.completion.attributeDefaultValue, "singlequotes");
+    assert.equal(html.hover.references, false);
+    assert.equal(html.format.wrapAttributes, "force-aligned");
+    assert.equal(html.format.wrapAttributesIndentSize, 6);
+    assert.equal(html.format.maxPreserveNewLines, 2);
+    assert.equal(html.format.endWithNewline, true);
+    assert.equal(html.format.indentScripts, "separate");
+    assert.deepEqual(html.format.templating, ["erb", "handlebars"]);
+    assert.equal(html.format.indentInnerHtml, true);
+    assert.deepEqual(adapter.getWorkspaceConfiguration("css"), {});
+    assert.deepEqual(adapter.getWorkspaceConfiguration("javascript"), {});
+    assert.deepEqual(adapter.getWorkspaceConfiguration("js/ts"), {
       implicitProjectConfig: {},
     });
-    expect(adapter.getWorkspaceConfiguration("unknown")).toBeUndefined();
+    assert.equal(adapter.getWorkspaceConfiguration("unknown"), undefined);
   });
 
   it("serves bundled data and only configured project custom-data files", async () => {
@@ -173,32 +179,38 @@ describe("ide-html adapter", () => {
     const bundled = JSON.parse(
       await adapter.handleServerRequest("html/customDataContent", [bundledUri], { session }),
     );
-    expect(bundled.tags.some(({ name }) => name === "svg")).toBe(true);
-    await expectAsync(
-      adapter.handleServerRequest("html/customDataContent", [uri], { session }),
-    ).toBeResolvedTo('{"version":1,"tags":[]}');
-    await expectAsync(
+    assert.equal(
+      bundled.tags.some(({ name }) => name === "svg"),
+      true,
+    );
+    await assert.deepEqual(
+      await adapter.handleServerRequest("html/customDataContent", [uri], { session }),
+      '{"version":1,"tags":[]}',
+    );
+    await assert.rejects(
       adapter.handleServerRequest(
         "html/customDataContent",
         pathToFileURL(path.join(rootPath, "secret.json")).href,
         { session },
       ),
-    ).toBeRejectedWithError(/unconfigured/);
-    await expectAsync(
+      { message: /unconfigured/ },
+    );
+    await assert.rejects(
       adapter.handleServerRequest("html/customDataContent", uri, {
         session: { rootPath: path.join(rootPath, "other-project") },
       }),
-    ).toBeRejectedWithError(/unconfigured/);
+      { message: /unconfigured/ },
+    );
     fs.rmSync(rootPath, { recursive: true, force: true });
   });
 
   it("leaves server validators available for grammar-scoped feature overrides", () => {
-    expect(adapter.getWorkspaceConfiguration("html").validate).toEqual({
+    assert.deepEqual(adapter.getWorkspaceConfiguration("html").validate, {
       scripts: true,
       styles: true,
     });
     lumine.config.set("ide-html.features.diagnostics", false);
-    expect(adapter.getWorkspaceConfiguration("html").validate).toEqual({
+    assert.deepEqual(adapter.getWorkspaceConfiguration("html").validate, {
       scripts: true,
       styles: true,
     });
@@ -208,16 +220,16 @@ describe("ide-html adapter", () => {
     for (const scopeName of ["text.html.php", "text.html.php.blade", "source.gfm"]) {
       const editor = { getGrammar: () => ({ scopeName }) };
       lumine.config.set("ide-html.features.format", true);
-      expect(adapter.isFeatureAvailable("format", editor)).withContext(scopeName).toBe(false);
-      expect(adapter.isFeatureAvailable("autocomplete", editor)).withContext(scopeName).toBe(true);
+      assert.equal(adapter.isFeatureAvailable("format", editor), false, scopeName);
+      assert.equal(adapter.isFeatureAvailable("autocomplete", editor), true, scopeName);
     }
     const editor = { getGrammar: () => ({ scopeName: "text.html.basic" }) };
-    expect(adapter.isFeatureAvailable("format", editor)).toBe(true);
+    assert.equal(adapter.isFeatureAvailable("format", editor), true);
   });
 
   it("offers switches for exactly the capabilities the server advertises", () => {
-    const { configSchema } = require("../package.json");
-    expect(Object.keys(configSchema.features.properties)).toEqual([
+    const { configSchema } = require("../../package.json");
+    assert.deepEqual(Object.keys(configSchema.features.properties), [
       "diagnostics",
       "autocomplete",
       "hover",
@@ -243,7 +255,7 @@ describe("ide-html feature contracts", () => {
     "format",
     "rename",
   ];
-  const definitions = require("../package.json").configSchema.features.properties;
+  const definitions = require("../../package.json").configSchema.features.properties;
 
   beforeEach(async () => {
     await lumine.packages.activatePackage("ide-html");
@@ -256,12 +268,12 @@ describe("ide-html feature contracts", () => {
 
   for (const feature of features) {
     it(`exposes ${feature} as an independent enabled-by-default switch`, () => {
-      expect(definitions[feature].type).toBe("boolean");
-      expect(definitions[feature].default).toBe(true);
+      assert.equal(definitions[feature].type, "boolean");
+      assert.equal(definitions[feature].default, true);
       const keyPath = `ide-html.features.${feature}`;
-      expect(lumine.config.get(keyPath)).toBe(true);
+      assert.equal(lumine.config.get(keyPath), true);
       lumine.config.set(keyPath, false);
-      expect(lumine.config.get(keyPath)).toBe(false);
+      assert.equal(lumine.config.get(keyPath), false);
     });
   }
 });
@@ -270,29 +282,32 @@ describe("ide-html shared server resolution", () => {
   afterEach(() => lumine.config.unset(stdioServer.configuredPathKey));
 
   it("uses the configured server without reading an invalid managed installation", async () => {
-    const getManagedServer = jasmine
-      .createSpy("getManagedServer")
-      .and.throwError("The managed installation is corrupt.");
-    const context = serverContext({ rootPath: __dirname, getManagedServer });
+    const getManagedServer = mock.fn(() => {
+      throw new Error("The managed installation is corrupt.");
+    });
+    const context = serverContext({ rootPath: specDirectory, getManagedServer });
     const launch = await resolveServerWithContext(context, process.execPath);
-    expect(launch.command).toBe(process.execPath);
-    expect(launch.version).toBeUndefined();
-    expect(getManagedServer).not.toHaveBeenCalled();
+    assert.equal(launch.command, process.execPath);
+    assert.equal(launch.version, undefined);
+    assert.equal(getManagedServer.mock.callCount(), 0);
   });
 
   it("reports an invalid managed installation before considering the bundled server", async () => {
-    const getManagedServer = jasmine
-      .createSpy("getManagedServer")
-      .and.throwError("The managed installation is corrupt.");
-    const context = serverContext({ rootPath: __dirname, getManagedServer });
-    await expectAsync(resolveServerWithContext(context, "")).toBeRejectedWithError(
-      "The managed installation is corrupt.",
+    const getManagedServer = mock.fn(() => {
+      throw new Error("The managed installation is corrupt.");
+    });
+    const context = serverContext({ rootPath: specDirectory, getManagedServer });
+    await assert.rejects(resolveServerWithContext(context, ""), {
+      message: "The managed installation is corrupt.",
+    });
+    assert.deepEqual(
+      getManagedServer.mock.calls.map((call) => call.arguments),
+      [[]],
     );
-    expect(getManagedServer).toHaveBeenCalledOnceWith();
   });
 
   it("preserves an unavailable selection as null", async () => {
-    const resolver = { select: jasmine.createSpy("select").and.resolveTo(null) };
-    expect(await resolveServerWithContext({ rootPath: __dirname, resolver }, "")).toBeNull();
+    const resolver = { select: mock.fn(async () => null) };
+    assert.equal(await resolveServerWithContext({ rootPath: specDirectory, resolver }, ""), null);
   });
 });
